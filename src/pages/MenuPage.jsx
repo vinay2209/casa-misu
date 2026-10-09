@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import '../components/FeaturedDesserts.css'
 import '../components/OrderButtons.css'
 import SectionHeading from '../components/SectionHeading'

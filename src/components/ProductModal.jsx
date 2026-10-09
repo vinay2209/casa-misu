@@ -1,4 +1,3 @@
-import React from 'react'
 import './FeaturedDesserts.css'
 import './OrderButtons.css'
 

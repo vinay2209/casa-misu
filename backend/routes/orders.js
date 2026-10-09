@@ -5,6 +5,7 @@ const Settings = require('../models/Settings');
 const nodemailer = require('nodemailer');
 const dotenv = require('dotenv');
 const { protect } = require('../middleware/auth');
+const { hasValidRazorpaySignature } = require('../utils/razorpay');
 
 dotenv.config();
 
@@ -26,6 +27,10 @@ router.post('/', async (req, res) => {
     }
 
     const { customerName, customerPhone, customerEmail, items, quantity, specialRequests, totalAmount, deliveryType, address, deliveryDate, deliveryTimeSlot, orderType, transactionId, paymentMethod, deliveryFee, deliveryPincode, razorpayOrderId, razorpayPaymentId, paymentStatus } = req.body;
+
+    if (paymentMethod === 'Razorpay' && !hasValidRazorpaySignature(razorpayOrderId, razorpayPaymentId, req.body.razorpaySignature)) {
+      return res.status(400).json({ success: false, message: 'Payment could not be verified. Please contact us with your payment ID.' });
+    }
 
     if (orderType === 'scheduled' && deliveryDate && settings?.blockedDates?.includes(deliveryDate)) {
       return res.status(400).json({ success: false, message: 'That date is no longer available. Please choose a different date.' });
@@ -50,7 +55,7 @@ router.post('/', async (req, res) => {
       deliveryPincode,
       razorpayOrderId,
       razorpayPaymentId,
-      paymentStatus,
+      paymentStatus: paymentMethod === 'Razorpay' ? 'verified' : paymentStatus,
     });
     const saved = await order.save();
 
@@ -65,7 +70,7 @@ router.post('/', async (req, res) => {
       text: `Name: ${customerName}\nPhone: ${customerPhone}\nEmail: ${customerEmail || 'N/A'}\nItems: ${items}\nQuantity: ${quantity || 'N/A'}\nDelivery: ${deliveryType || 'pickup'}${address ? `\nAddress: ${address}` : ''}${deliveryFee ? `\nDelivery Fee: ₹${deliveryFee}` : ''}\n${scheduleText}\nTotal: ₹${totalAmount || 'N/A'}\nPayment Method: ${paymentMethod || 'UPI'}\nTransaction ID: ${transactionId || 'N/A'}\nSpecial Requests: ${specialRequests || 'None'}`
     };
 
-    transporter.sendMail(mailOptions, (error, info) => {
+    transporter.sendMail(mailOptions, (error) => {
       if (error) {
         console.error('Email error:', error);
       }
@@ -115,6 +120,9 @@ router.get('/', protect, async (req, res) => {
 router.patch('/:id/status', protect, async (req, res) => {
   try {
     const { status } = req.body;
+    if (!['pending', 'confirmed', 'delivered', 'cancelled'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid order status' });
+    }
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ message: 'Order not found' });
     order.status = status;
@@ -130,6 +138,9 @@ router.patch('/:id/status', protect, async (req, res) => {
 router.patch('/:id/payment', protect, async (req, res) => {
   try {
     const { paymentStatus } = req.body;
+    if (!['pending', 'verified', 'failed'].includes(paymentStatus)) {
+      return res.status(400).json({ message: 'Invalid payment status' });
+    }
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ message: 'Order not found' });
     order.paymentStatus = paymentStatus;
@@ -142,9 +153,17 @@ router.patch('/:id/payment', protect, async (req, res) => {
 });
 
 // DELETE /api/orders/:id (protected)
+// Paid orders are never deletable — that's real payment history, not
+// cleanup. Use PATCH /:id/status to mark it cancelled instead; the record
+// (and the payment) stays.
 router.delete('/:id', protect, async (req, res) => {
   try {
-    await Order.findByIdAndDelete(req.params.id);
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (order.paymentStatus === 'verified') {
+      return res.status(400).json({ message: 'This order has a verified payment and can\'t be deleted. Mark it as cancelled instead if it needs to be set aside.' });
+    }
+    await order.deleteOne();
     return res.json({ success: true });
   } catch (err) {
     console.error(err);

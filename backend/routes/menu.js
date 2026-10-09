@@ -55,25 +55,27 @@ router.post('/', protect, async (req, res) => {
     res.json(saved);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: 'Server error' });
+    res.status(err.name === 'ValidationError' ? 400 : 500).json({ message: err.name === 'ValidationError' ? err.message : 'Server error' });
   }
 });
 
 // PUT /api/menu/:id (protected)
 router.put('/:id', protect, async (req, res) => {
   try {
-    const updated = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updated = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    if (!updated) return res.status(404).json({ message: 'Item not found' });
     res.json(updated);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: 'Server error' });
+    res.status(err.name === 'ValidationError' ? 400 : 500).json({ message: err.name === 'ValidationError' ? err.message : 'Server error' });
   }
 });
 
 // DELETE /api/menu/:id (protected)
 router.delete('/:id', protect, async (req, res) => {
   try {
-    await MenuItem.findByIdAndDelete(req.params.id);
+    const deleted = await MenuItem.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Item not found' });
     res.json({ success: true });
   } catch (err) {
     console.error(err);

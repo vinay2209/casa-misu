@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function OrderForm(){
   const [form, setForm] = useState({ customerName:'', customerPhone:'', customerEmail:'', items:'', quantity:1, specialRequests:'' });

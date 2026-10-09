@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const dotenv = require('dotenv');
 const Settings = require('../models/Settings');
+const { hasValidRazorpaySignature } = require('../utils/razorpay');
 dotenv.config();
 
 function getClient() {
@@ -27,8 +27,8 @@ router.post('/create-order', async (req, res) => {
     if (!client) {
       return res.status(503).json({ message: 'Payment gateway is not configured yet' });
     }
-    const { amount } = req.body;
-    if (!amount || amount <= 0) {
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ message: 'Invalid amount' });
     }
     const order = await client.orders.create({
@@ -58,11 +58,7 @@ router.post('/verify', async (req, res) => {
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({ message: 'Missing payment details' });
     }
-    const expected = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest('hex');
-    const verified = expected === razorpay_signature;
+    const verified = hasValidRazorpaySignature(razorpay_order_id, razorpay_payment_id, razorpay_signature);
     return res.json({ verified });
   } catch (err) {
     console.error(err);

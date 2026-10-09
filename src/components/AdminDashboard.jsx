@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const CATEGORY_LABELS = {
   all: 'All',
@@ -30,6 +30,8 @@ export default function AdminDashboard(){
   const [stats, setStats] = useState(null)
   const [orders, setOrders] = useState([])
   const [allOrders, setAllOrders] = useState([])
+  const [ordersError, setOrdersError] = useState('')
+  const [ordersLoading, setOrdersLoading] = useState(false)
   const [filter, setFilter] = useState('all')
   const [customerSearch, setCustomerSearch] = useState('')
   const [menuItems, setMenuItems] = useState([])
@@ -74,7 +76,12 @@ export default function AdminDashboard(){
       })
   }, [])
 
-  useEffect(()=>{ if(token) fetchStats(); if(token) fetchOrders(); if(token) fetchAllOrders(); if(token) fetchMenu(); if(token) fetchGallery(); if(token) fetchSettings(); }, [token])
+  useEffect(()=>{
+    if(!token) return
+    fetchStats(); fetchOrders(); fetchAllOrders(); fetchMenu(); fetchGallery(); fetchSettings()
+    const refreshTimer = window.setInterval(() => { fetchOrders(); fetchAllOrders(); fetchStats() }, 30000)
+    return () => window.clearInterval(refreshTimer)
+  }, [token])
 
   async function fetchStats(){
     try{
@@ -82,12 +89,17 @@ export default function AdminDashboard(){
       const data = await res.json(); setStats(data)
     }catch(err){ console.error(err) }
   }
-  async function fetchOrders(){
+  async function fetchOrders(statusFilter = filter){
+    setOrdersLoading(true)
+    setOrdersError('')
     try{
-      const url = filter==='all' ? 'https://casa-misu.onrender.com/api/orders' : `https://casa-misu.onrender.com/api/orders?status=${filter}`
+      const url = statusFilter==='all' ? 'https://casa-misu.onrender.com/api/orders' : `https://casa-misu.onrender.com/api/orders?status=${statusFilter}`
       const res = await fetch(url, { headers:{ Authorization: `Bearer ${token}` } })
-      const data = await res.json(); setOrders(Array.isArray(data) ? data : [])
-    }catch(err){ console.error(err) }
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.message || `Could not load orders (${res.status})`)
+      setOrders(Array.isArray(data) ? data : [])
+    }catch(err){ console.error(err); setOrdersError(err.message || 'Could not load orders. Check your connection and try again.') }
+    finally { setOrdersLoading(false) }
   }
   // Always the full, unfiltered order list — used for the Customers tab so
   // it stays correct regardless of whatever status filter is selected on
@@ -95,8 +107,10 @@ export default function AdminDashboard(){
   async function fetchAllOrders(){
     try{
       const res = await fetch('https://casa-misu.onrender.com/api/orders', { headers:{ Authorization: `Bearer ${token}` } })
-      const data = await res.json(); setAllOrders(Array.isArray(data) ? data : [])
-    }catch(err){ console.error(err) }
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.message || `Could not load customers (${res.status})`)
+      setAllOrders(Array.isArray(data) ? data : [])
+    }catch(err){ console.error(err); setOrdersError(err.message || 'Could not load customer details.') }
   }
   async function fetchMenu(){
     try{ const res = await fetch('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' }); const data = await res.json(); setMenuItems(Array.isArray(data) ? data : []) }catch(err){ console.error(err) }
@@ -165,7 +179,15 @@ export default function AdminDashboard(){
     }catch(err){ console.error(err) }
   }
 
-  async function deleteOrder(id){ if(!confirm('Delete order?')) return; try{ await fetch(`https://casa-misu.onrender.com/api/orders/${id}`, { method:'DELETE', headers:{ Authorization:`Bearer ${token}` } }); fetchOrders(); fetchStats(); fetchAllOrders(); }catch(err){ console.error(err) } }
+  async function deleteOrder(order){
+    if(!confirm(`Delete order from ${order.customerName} (₹${order.totalAmount})? This can't be undone.`)) return
+    try{
+      const res = await fetch(`https://casa-misu.onrender.com/api/orders/${order._id}`, { method:'DELETE', headers:{ Authorization:`Bearer ${token}` } })
+      const data = await res.json()
+      if(!res.ok){ alert(data.message || 'Could not delete this order.'); return }
+      fetchOrders(); fetchStats(); fetchAllOrders()
+    }catch(err){ console.error(err); alert('Could not delete this order. Please try again.') }
+  }
 
   async function markPaymentVerified(id){
     try{
@@ -224,11 +246,12 @@ export default function AdminDashboard(){
       const digits = String(o.customerPhone || '').replace(/\D/g, '').slice(-10)
       const key = digits || `unknown-${o.customerName || 'customer'}`
       if (!byPhone.has(key)) {
-        byPhone.set(key, { phone: o.customerPhone || '-', name: o.customerName || '-', orders: [], totalSpent: 0 })
+        byPhone.set(key, { phone: o.customerPhone || '-', name: o.customerName || '-', email: o.customerEmail || '', orders: [], totalSpent: 0 })
       }
       const entry = byPhone.get(key)
       entry.orders.push(o)
       entry.name = o.customerName || entry.name
+      entry.email = o.customerEmail || entry.email
       entry.totalSpent += Number(o.totalAmount) || 0
     }
     const list = [...byPhone.values()].map((c) => ({
@@ -239,7 +262,7 @@ export default function AdminDashboard(){
     list.sort((a, b) => b.lastOrderAt - a.lastOrderAt)
     const q = customerSearch.trim().toLowerCase()
     if (!q) return list
-    return list.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q))
+    return list.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.email.toLowerCase().includes(q))
   })()
 
   async function handleMenuImageUpload(e){
@@ -479,17 +502,24 @@ export default function AdminDashboard(){
 
           {activeTab === 'orders' && (
             <div>
-              <h3>Orders</h3>
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                <h3>Orders</h3>
+                <button type="button" onClick={()=>{ fetchOrders(); fetchAllOrders(); fetchStats() }} disabled={ordersLoading}>
+                  {ordersLoading ? 'Refreshing…' : 'Refresh orders'}
+                </button>
+              </div>
+              {ordersError && <p role="alert" style={{ color:'#9b1c1c', background:'#fff0f0', padding:10, borderRadius:6 }}>{ordersError}</p>}
+              {!ordersError && orders.length === 0 && !ordersLoading && <p style={{ color:'#666' }}>No orders found. Refresh to check again.</p>}
               <div style={{ marginBottom:8 }}>
-                <button onClick={()=>{ setFilter('all'); fetchOrders(); }} style={{ marginRight:8 }}>All</button>
-                <button onClick={()=>{ setFilter('pending'); fetchOrders(); }} style={{ marginRight:8 }}>Pending</button>
-                <button onClick={()=>{ setFilter('confirmed'); fetchOrders(); }} style={{ marginRight:8 }}>Confirmed</button>
-                <button onClick={()=>{ setFilter('delivered'); fetchOrders(); }} style={{ marginRight:8 }}>Delivered</button>
+                <button onClick={()=>{ setFilter('all'); fetchOrders('all'); }} style={{ marginRight:8 }}>All</button>
+                <button onClick={()=>{ setFilter('pending'); fetchOrders('pending'); }} style={{ marginRight:8 }}>Pending</button>
+                <button onClick={()=>{ setFilter('confirmed'); fetchOrders('confirmed'); }} style={{ marginRight:8 }}>Confirmed</button>
+                <button onClick={()=>{ setFilter('delivered'); fetchOrders('delivered'); }} style={{ marginRight:8 }}>Delivered</button>
               </div>
               <table style={{ width:'100%', borderCollapse:'collapse' }}>
                 <thead>
                   <tr style={{ textAlign:'left', borderBottom:'1px solid #ddd' }}>
-                    <th>Name</th><th>Phone</th><th>Items+Size</th><th>Delivery</th><th>Special Requests</th><th>Scheduled Date</th><th>Time Slot</th><th>Amount</th><th>Transaction ID</th><th>Payment Status</th><th>Order Status</th><th>Actions</th>
+                    <th>Name</th><th>Phone</th><th>Email</th><th>Items+Size</th><th>Delivery</th><th>Special Requests</th><th>Scheduled Date</th><th>Time Slot</th><th>Amount</th><th>Transaction ID</th><th>Payment Status</th><th>Order Status</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -497,6 +527,7 @@ export default function AdminDashboard(){
                     <tr key={o._id} style={{ borderBottom:'1px solid #f0f0f0' }}>
                       <td>{o.customerName}</td>
                       <td>{o.customerPhone}</td>
+                      <td>{o.customerEmail || '-'}</td>
                       <td style={{ maxWidth:220 }}>{formatItemsWithSize(o.items)}</td>
                       <td style={{ maxWidth:200 }}>
                         {o.deliveryType === 'delivery' ? (
@@ -533,7 +564,11 @@ export default function AdminDashboard(){
                           {o.paymentStatus !== 'verified' && (
                             <button onClick={()=>markPaymentVerified(o._id)} style={{ background:'#1B2E70', color:'#fff', border:'none', padding:'6px 8px', borderRadius:6 }}>Mark Payment Verified</button>
                           )}
-                          <button onClick={()=>deleteOrder(o._id)} style={{ background:'#8B3A2A', color:'#fff', border:'none', padding:'6px 8px', borderRadius:6 }}>Delete</button>
+                          {o.paymentStatus === 'verified' ? (
+                            <span title="Paid orders can't be deleted — mark it cancelled instead" style={{ fontSize:11, color:'#999', padding:'6px 4px' }}>Paid — can&apos;t delete</span>
+                          ) : (
+                            <button onClick={()=>deleteOrder(o)} style={{ background:'#8B3A2A', color:'#fff', border:'none', padding:'6px 8px', borderRadius:6 }}>Delete</button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -757,6 +792,7 @@ export default function AdminDashboard(){
                     <div>
                       <div style={{ fontWeight:700, color:'#1B2E70', fontSize:15 }}>{c.name}</div>
                       <div style={{ fontSize:13, color:'#666' }}>{c.phone}</div>
+                      {c.email && <div style={{ fontSize:13, color:'#666' }}>{c.email}</div>}
                     </div>
                     <div style={{ textAlign:'right', fontSize:13, color:'#666' }}>
                       <div>{c.orders.length} order{c.orders.length !== 1 ? 's' : ''}</div>

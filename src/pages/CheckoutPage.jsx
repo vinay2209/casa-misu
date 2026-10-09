@@ -179,6 +179,21 @@ export default function CheckoutPage() {
 
   async function finalizeOrder(razorpayResponse) {
     try {
+      const verifyRes = await fetch(`${API_BASE}/api/payment/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          razorpay_order_id: razorpayResponse.razorpay_order_id,
+          razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+          razorpay_signature: razorpayResponse.razorpay_signature,
+        }),
+      })
+      const verification = await verifyRes.json()
+      if (!verifyRes.ok || verification.verified !== true) {
+        setCheckoutError(`Payment could not be verified. Please contact us with payment ID: ${razorpayResponse.razorpay_payment_id}`)
+        return
+      }
+
       const res = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -200,7 +215,7 @@ export default function CheckoutPage() {
           paymentMethod: 'Razorpay',
           razorpayOrderId: razorpayResponse.razorpay_order_id,
           razorpayPaymentId: razorpayResponse.razorpay_payment_id,
-          paymentStatus: 'verified',
+          razorpaySignature: razorpayResponse.razorpay_signature,
         }),
       })
       const data = await res.json()
@@ -209,7 +224,7 @@ export default function CheckoutPage() {
         clearCart()
         setDone(true)
       } else {
-        setCheckoutError(`Payment succeeded but we could not save your order. Please message us on WhatsApp with payment ID: ${razorpayResponse.razorpay_payment_id}`)
+        setCheckoutError(`${data.message || 'Payment succeeded but we could not save your order.'} Please contact us with payment ID: ${razorpayResponse.razorpay_payment_id}`)
       }
     } catch (err) {
       console.error(err)

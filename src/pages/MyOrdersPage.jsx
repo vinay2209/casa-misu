@@ -71,6 +71,7 @@ export default function MyOrdersPage() {
     try {
       const res = await fetch(`${API_BASE}/api/orders/mine?phone=${digits}`, { cache: 'no-store' })
       const data = await res.json()
+      if (!res.ok) throw new Error(data.message || 'Could not look up your orders')
       setOrders(Array.isArray(data) ? data : [])
       rememberCustomerPhone(digits)
       setSavedPhone(digits)

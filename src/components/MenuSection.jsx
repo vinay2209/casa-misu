@@ -1,5 +1,4 @@
 // MenuSection.jsx
-import React from "react";
 import tiramisu from "../assets/tiramisu-maroon.svg";
 import cookie from "../assets/cookie-maroon.svg";
 import cake from "../assets/cake-maroon.svg";
