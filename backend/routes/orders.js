@@ -2,21 +2,12 @@ const express = require('express');
 const router = express.Router();
 const Order = require('../models/Order');
 const Settings = require('../models/Settings');
-const nodemailer = require('nodemailer');
 const dotenv = require('dotenv');
 const { protect } = require('../middleware/auth');
 const { hasValidRazorpaySignature } = require('../utils/razorpay');
+const { sendOwnerOrderEmail } = require('../utils/mailer');
 
 dotenv.config();
-
-// nodemailer transporter
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_PASS
-  }
-});
 
 // POST /api/orders
 router.post('/', async (req, res) => {
@@ -59,22 +50,7 @@ router.post('/', async (req, res) => {
     });
     const saved = await order.save();
 
-    // send email to owner
-    const scheduleText = orderType === 'scheduled'
-      ? `Scheduled: ${deliveryDate || 'N/A'} — ${deliveryTimeSlot || 'N/A'}`
-      : 'Scheduled: ASAP (min. 24hrs notice)';
-    const mailOptions = {
-      from: process.env.GMAIL_USER,
-      to: process.env.OWNER_EMAIL,
-      subject: `New Casa Misu Order from ${customerName}`,
-      text: `Name: ${customerName}\nPhone: ${customerPhone}\nEmail: ${customerEmail || 'N/A'}\nItems: ${items}\nQuantity: ${quantity || 'N/A'}\nDelivery: ${deliveryType || 'pickup'}${address ? `\nAddress: ${address}` : ''}${deliveryFee ? `\nDelivery Fee: ₹${deliveryFee}` : ''}\n${scheduleText}\nTotal: ₹${totalAmount || 'N/A'}\nPayment Method: ${paymentMethod || 'UPI'}\nTransaction ID: ${transactionId || 'N/A'}\nSpecial Requests: ${specialRequests || 'None'}`
-    };
-
-    transporter.sendMail(mailOptions, (error) => {
-      if (error) {
-        console.error('Email error:', error);
-      }
-    });
+    sendOwnerOrderEmail(saved);
 
     return res.json({ success: true, message: 'Order placed successfully', orderId: saved._id });
   } catch (err) {
