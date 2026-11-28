@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCart, updateQuantity, removeFromCart } from '../utils/cartStore'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 
 const API_BASE = 'https://casa-misu.onrender.com'
 const NAVY = '#1B2E70'
@@ -30,8 +31,7 @@ export default function CartDrawer() {
   }, [])
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/settings`, { cache: 'no-store' })
-      .then((res) => res.json())
+    fetchJsonWithRetry(`${API_BASE}/api/settings`, { cache: 'no-store' })
       .then((data) => {
         setAcceptingOrders(data.acceptingOrders !== false)
         setPausedMessage(data.pausedMessage || '')

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { STORE_ADDRESS, DELIVERY_FEE } from '../constants/store'
 import { getCart, updateQuantity, removeFromCart, clearCart } from '../utils/cartStore'
 import { rememberCustomerPhone } from '../utils/customerPhone'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 
 const API_BASE = 'https://casa-misu.onrender.com'
 const NAVY = '#1B2E70'
@@ -138,8 +139,7 @@ export default function CheckoutPage() {
   }, [])
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/settings`, { cache: 'no-store' })
-      .then((res) => res.json())
+    fetchJsonWithRetry(`${API_BASE}/api/settings`, { cache: 'no-store' })
       .then((data) => {
         const addresses = Array.isArray(data.pickupAddresses) && data.pickupAddresses.length > 0
           ? data.pickupAddresses

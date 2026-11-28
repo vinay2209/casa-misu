@@ -4,6 +4,7 @@ import logo from '../assets/logo.png'
 import sketchCake from '../assets/sketch-cake.png'
 import sketchMix from '../assets/sketch-mix.png'
 import { homeHref, sectionHref, pagePath, galleryHref, myOrdersHref, navigateHome } from '../utils/navLinks'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 
 const RUST = '#8B3A2A'
 
@@ -15,8 +16,7 @@ export default function HeroSection({ showBanner = true }) {
   const [categories, setCategories] = useState([])
 
   useEffect(() => {
-    fetch('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
-      .then((res) => res.json())
+    fetchJsonWithRetry('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
       .then((data) => {
         if (Array.isArray(data)) {
           setCategories([...new Set(data.map((item) => item.category).filter(Boolean))])

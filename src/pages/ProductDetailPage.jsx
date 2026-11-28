@@ -3,6 +3,7 @@ import './ProductDetailPage.css'
 import ProductOptionsForm from '../components/ProductOptionsForm'
 import { getProductDetails } from '../constants/productDetails'
 import { addToCart } from '../utils/cartStore'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 import tiramisuIcon from '../assets/tiramisu-maroon.svg'
 import cookieIcon from '../assets/cookie-maroon.svg'
 import cakeIcon from '../assets/cake-maroon.svg'
@@ -23,8 +24,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState({ name, category, isAvailable: true })
 
   useEffect(() => {
-    fetch('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
-      .then((res) => res.json())
+    fetchJsonWithRetry('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
       .then((data) => {
         if (Array.isArray(data)) {
           const match = data.find((item) => item.name?.toLowerCase() === name.toLowerCase())

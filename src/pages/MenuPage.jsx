@@ -5,6 +5,7 @@ import SectionHeading from '../components/SectionHeading'
 import ProductOptionsModal from '../components/ProductOptionsModal'
 import { minPriceForCategory } from '../constants/sizeOptions'
 import { applyDiscount } from '../utils/sale'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 import tiramisuIcon from '../assets/tiramisu-maroon.svg'
 import cookieIcon from '../assets/cookie-maroon.svg'
 import cakeIcon from '../assets/cake-maroon.svg'
@@ -33,8 +34,10 @@ export default function MenuPage() {
   useEffect(() => {
     // Pull the real, admin-managed menu; fall back to the demo list only
     // if the backend has nothing yet, so the page is never empty.
-    fetch('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
-      .then((res) => res.json())
+    // Retried because Render's free-tier backend can fail the very first
+    // request after being idle (cold start) — without a retry that one
+    // failure left visitors stuck on this demo list looking like stale data.
+    fetchJsonWithRetry('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setProducts(
