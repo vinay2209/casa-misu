@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import SectionHeading from './SectionHeading'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 
 const CATEGORY_LABELS = {
   all: 'All',
@@ -19,8 +20,7 @@ export default function Gallery() {
 
   async function fetchGallery() {
     try {
-      const res = await fetch('https://casa-misu.onrender.com/api/gallery')
-      const data = await res.json()
+      const data = await fetchJsonWithRetry('https://casa-misu.onrender.com/api/gallery')
       setImages(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error(err)

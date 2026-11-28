@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addToCart } from '../utils/cartStore'
 import { CUSTOMER_PHONE_KEY, rememberCustomerPhone } from '../utils/customerPhone'
+import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
 
 const API_BASE = 'https://casa-misu.onrender.com'
 const NAVY = '#1B2E70'
@@ -69,9 +70,7 @@ export default function MyOrdersPage() {
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`${API_BASE}/api/orders/mine?phone=${digits}`, { cache: 'no-store' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.message || 'Could not look up your orders')
+      const data = await fetchJsonWithRetry(`${API_BASE}/api/orders/mine?phone=${digits}`, { cache: 'no-store' })
       setOrders(Array.isArray(data) ? data : [])
       rememberCustomerPhone(digits)
       setSavedPhone(digits)

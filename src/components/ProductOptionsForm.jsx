@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { sizesForCategory } from '../constants/sizeOptions'
 import { applyDiscount } from '../utils/sale'
 
 const NAVY = '#1B2E70'
@@ -8,9 +7,8 @@ const TOPPER_FEE = 10
 const TOPPER_OPTIONS = ['Happy Birthday', 'Happy Anniversary']
 
 export default function ProductOptionsForm({ product, onAdd, submitLabel = 'Add to Order' }) {
-  const sizes = Array.isArray(product.options) && product.options.length > 0
-    ? product.options
-    : sizesForCategory(product.category)
+  const hasRealPricing = Array.isArray(product.options) && product.options.length > 0
+  const sizes = hasRealPricing ? product.options : []
   const dietaryOptions = Array.isArray(product.dietaryOptions) && product.dietaryOptions.length > 0
     ? product.dietaryOptions
     : ['Contains Egg', 'Eggless']
@@ -19,15 +17,22 @@ export default function ProductOptionsForm({ product, onAdd, submitLabel = 'Add 
   const [topper, setTopper] = useState('')
   const [quantity, setQuantity] = useState(1)
 
+  if (product.isAvailable === false) {
+    return <p style={styles.outOfStock}>This product is currently out of stock.</p>
+  }
+
+  // Never invent a price. A product with no real sizes/prices yet just
+  // means the real data hasn't loaded — show that honestly instead of
+  // letting someone order at a guessed price.
+  if (!hasRealPricing || !size) {
+    return <p style={styles.outOfStock}>Pricing for this item isn&apos;t available right now. Please try again in a moment.</p>
+  }
+
   // Sale discount applies to the product's price only — never to the
   // topper add-on or (elsewhere) the delivery fee.
   const discountedSizePrice = applyDiscount(size.price, product.discountPercent)
   const onSale = discountedSizePrice < size.price
   const unitPrice = discountedSizePrice + (topper ? TOPPER_FEE : 0)
-
-  if (product.isAvailable === false) {
-    return <p style={styles.outOfStock}>This product is currently out of stock.</p>
-  }
 
   function handleAdd() {
     onAdd({

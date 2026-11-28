@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
 import './ProductDetailPage.css'
 import ProductOptionsForm from '../components/ProductOptionsForm'
 import { getProductDetails } from '../constants/productDetails'
 import { addToCart } from '../utils/cartStore'
-import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
+import { useLiveData } from '../utils/useLiveData'
+import { LoadingState, ErrorState } from '../components/DataState'
 import tiramisuIcon from '../assets/tiramisu-maroon.svg'
 import cookieIcon from '../assets/cookie-maroon.svg'
 import cakeIcon from '../assets/cake-maroon.svg'
 
 const NAVY = '#1B2E70'
+const MENU_URL = 'https://casa-misu.onrender.com/api/menu'
 
 const CATEGORY_ICONS = {
   tiramisu: tiramisuIcon,
@@ -20,22 +21,16 @@ export default function ProductDetailPage() {
   const params = new URLSearchParams(window.location.search)
   const name = params.get('name') || ''
   const category = params.get('category') || 'tiramisu'
-  const [image, setImage] = useState(params.get('image') || null)
-  const [product, setProduct] = useState({ name, category, isAvailable: true })
+  const initialImage = params.get('image') || null
+  const { status, data, retry } = useLiveData(MENU_URL, { cache: 'no-store' })
 
-  useEffect(() => {
-    fetchJsonWithRetry('https://casa-misu.onrender.com/api/menu', { cache: 'no-store' })
-      .then((data) => {
-        if (Array.isArray(data)) {
-          const match = data.find((item) => item.name?.toLowerCase() === name.toLowerCase())
-          if (match) {
-            setProduct(match)
-            if (match.image) setImage(match.image)
-          }
-        }
-      })
-      .catch((err) => console.error(err))
-  }, [name])
+  // The real product record, matched by name once the live menu loads.
+  // Never fabricated — price/options/stock only ever come from this.
+  const match = status === 'success' && Array.isArray(data)
+    ? data.find((item) => item.name?.toLowerCase() === name.toLowerCase())
+    : null
+  const product = match || { name, category, isAvailable: true }
+  const currentImage = match?.image || initialImage
 
   const info = getProductDetails(name, category)
   const description = product.description || info.description
@@ -46,7 +41,7 @@ export default function ProductDetailPage() {
   const menuUrl = `${homeUrl}#menu`
 
   function handleAdd(configuredItem) {
-    addToCart({ ...configuredItem, image })
+    addToCart({ ...configuredItem, image: currentImage })
   }
 
   return (
@@ -61,8 +56,8 @@ export default function ProductDetailPage() {
 
       <div style={styles.layout} className="product-detail-layout">
         <div style={styles.imageWrap}>
-          {image ? (
-            <img src={image} alt={name} style={styles.image} />
+          {currentImage ? (
+            <img src={currentImage} alt={name} style={styles.image} />
           ) : (
             <div style={styles.imagePlaceholder}>
               <img src={CATEGORY_ICONS[category] || cakeIcon} alt="" style={{ width: '35%', opacity: 0.5 }} />
@@ -74,7 +69,13 @@ export default function ProductDetailPage() {
           <h1 style={styles.title}>{name}</h1>
           <p style={styles.description}>{description}</p>
 
-          <ProductOptionsForm key={product._id || `${product.name}-${JSON.stringify(product.options || [])}`} product={product} onAdd={handleAdd} submitLabel="Add to Order" />
+          {status === 'loading' && <LoadingState label="Loading pricing and options…" />}
+          {status === 'error' && (
+            <ErrorState message="We couldn't load pricing for this item. Please try again." onRetry={retry} />
+          )}
+          {status === 'success' && (
+            <ProductOptionsForm key={product._id || `${product.name}-${JSON.stringify(product.options || [])}`} product={product} onAdd={handleAdd} submitLabel="Add to Order" />
+          )}
 
           <div style={styles.details}>
             <p><strong>Ingredients:</strong> {ingredients}</p>

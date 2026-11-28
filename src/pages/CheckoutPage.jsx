@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { STORE_ADDRESS, DELIVERY_FEE } from '../constants/store'
+import { DELIVERY_FEE } from '../constants/store'
 import { getCart, updateQuantity, removeFromCart, clearCart } from '../utils/cartStore'
 import { rememberCustomerPhone } from '../utils/customerPhone'
-import { fetchJsonWithRetry } from '../utils/fetchWithRetry'
+import { useLiveData } from '../utils/useLiveData'
+import { LoadingState, ErrorState } from '../components/DataState'
 
 const API_BASE = 'https://casa-misu.onrender.com'
 const NAVY = '#1B2E70'
@@ -126,7 +127,7 @@ export default function CheckoutPage() {
   const [schedule, setSchedule] = useState({ orderType: 'asap', deliveryDate: '', deliveryTimeSlot: '' })
   const [checkoutError, setCheckoutError] = useState('')
   const [form, setForm] = useState({ customerName: '', customerPhone: '', customerEmail: '', address: '', specialRequests: '' })
-  const [settings, setSettings] = useState({ pickupAddresses: [], acceptingOrders: true, pausedMessage: '', blockedDates: [] })
+  const { status: settingsStatus, data: settingsData, retry: retrySettings } = useLiveData(`${API_BASE}/api/settings`, { cache: 'no-store' })
   const [pickupAddress, setPickupAddress] = useState('')
 
   useEffect(() => {
@@ -138,20 +139,25 @@ export default function CheckoutPage() {
     return () => window.removeEventListener('casamisu:cart-changed', refresh)
   }, [])
 
+  // Pickup address, "accepting orders," and blocked dates all come straight
+  // from the backend — never a hardcoded guess. If this fails to load, the
+  // checkout form stays hidden behind an error+retry state below rather
+  // than silently proceeding with a possibly wrong/outdated address.
+  const settings = settingsStatus === 'success'
+    ? {
+        pickupAddresses: Array.isArray(settingsData.pickupAddresses) ? settingsData.pickupAddresses : [],
+        acceptingOrders: settingsData.acceptingOrders !== false,
+        pausedMessage: settingsData.pausedMessage || '',
+        blockedDates: Array.isArray(settingsData.blockedDates) ? settingsData.blockedDates : [],
+      }
+    : { pickupAddresses: [], acceptingOrders: true, pausedMessage: '', blockedDates: [] }
+
   useEffect(() => {
-    fetchJsonWithRetry(`${API_BASE}/api/settings`, { cache: 'no-store' })
-      .then((data) => {
-        const addresses = Array.isArray(data.pickupAddresses) && data.pickupAddresses.length > 0
-          ? data.pickupAddresses
-          : [STORE_ADDRESS]
-        setSettings({ pickupAddresses: addresses, acceptingOrders: data.acceptingOrders !== false, pausedMessage: data.pausedMessage || '', blockedDates: Array.isArray(data.blockedDates) ? data.blockedDates : [] })
-        setPickupAddress(addresses[0])
-      })
-      .catch((err) => {
-        console.error(err)
-        setPickupAddress(STORE_ADDRESS)
-      })
-  }, [])
+    if (settingsStatus === 'success' && settings.pickupAddresses.length > 0 && !pickupAddress) {
+      setPickupAddress(settings.pickupAddresses[0])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsStatus])
 
   const cartItems = Object.values(cart).filter((c) => c.quantity > 0)
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
@@ -356,6 +362,20 @@ export default function CheckoutPage() {
           <h2 style={styles.stepTitle}>Your cart is empty</h2>
           <p style={{ color: '#444', margin: '0 0 20px' }}>Add something delicious before checking out.</p>
           <a href={`${homeUrl}#menu`} style={styles.btnPrimary}>Browse the Menu</a>
+        </div>
+      </div>
+    )
+  }
+
+  if (settingsStatus !== 'success') {
+    return (
+      <div style={styles.wrapper}>
+        <div style={styles.stepBox}>
+          <h2 style={styles.stepTitle}>Checkout</h2>
+          {settingsStatus === 'loading' && <LoadingState label="Loading checkout details…" />}
+          {settingsStatus === 'error' && (
+            <ErrorState message="We couldn't load checkout details right now. Please try again before placing your order." onRetry={retrySettings} />
+          )}
         </div>
       </div>
     )
